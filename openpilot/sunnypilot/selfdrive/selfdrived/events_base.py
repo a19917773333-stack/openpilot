@@ -218,6 +218,13 @@ class ImmediateDisableAlert(Alert):
                      AudibleAlert.none, 0),
 
 
+# user-triggered ImmediateDisable, plays the driver sound
+class UserImmediateDisableAlert(ImmediateDisableAlert):
+  def __init__(self, alert_text_2: str):
+    super().__init__(alert_text_2)
+    self.audible_alert = AudibleAlert.warningImmediateUser
+
+
 class EngagementAlert(Alert):
   def __init__(self, audible_alert: log.SelfdriveState.AudibleAlert):
     super().__init__("", "",

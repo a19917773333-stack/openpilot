@@ -490,12 +490,6 @@ EVENTS: dict[int, dict[str, Alert | AlertCallbackType]] = {
     ET.SOFT_DISABLE: soft_disable_alert("参数服务临时错误"),
   },
 
-  EventName.paramsdPermanentError: {
-    ET.NO_ENTRY: NoEntryAlert("参数服务永久错误"),
-    ET.IMMEDIATE_DISABLE: ImmediateDisableAlert("参数服务永久错误"),
-    ET.PERMANENT: NormalPermanentAlert("参数服务永久错误"),
-  },
-
   # ********** events that affect controls state transitions **********
 
   EventName.pcmEnable: {
