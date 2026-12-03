@@ -4,6 +4,7 @@ Copyright (c) 2021-, Haibin Wen, sunnypilot, and a number of other contributors.
 This file is part of sunnypilot and is licensed under the MIT License.
 See the LICENSE.md file in the root directory for more details.
 """
+from collections.abc import Callable
 from enum import Enum
 
 from openpilot.cereal import messaging, log, custom
@@ -29,6 +30,13 @@ class OnroadTimerStatus(Enum):
 
 
 class UIStateSP:
+  CP: "car.CarParams | None"
+  has_longitudinal_control: bool
+  chestnut_present: bool
+  chestnut_active: bool | None
+  chestnut_loading: bool
+  is_offroad: Callable[[], bool]
+
   def __init__(self):
     self.params = Params()
     self.CP_SP: custom.CarParamsSP | None = None
@@ -74,7 +82,7 @@ class UIStateSP:
       self.sunnylink_state.stop()
 
   def onroad_brightness_handle_alerts(self, _ui_state, alert):
-    if _ui_state.sm.recv_frame["carState"] < _ui_state.started_frame:
+    if not _ui_state.received_since_started("carState"):
       return
 
     has_alert = _ui_state.started and self.onroad_brightness != OnroadBrightness.AUTO and alert is not None
@@ -252,7 +260,7 @@ class DeviceSP:
   def __init__(self):
     self._blocked_by_screensaver: bool = False
 
-  def _set_awake(self, on: bool, _ui_state=None):
+  def _set_awake(self, on: bool, _ui_state):
     self._blocked_by_screensaver = False
 
     if not on and _ui_state.screensaver_enabled:
@@ -277,9 +285,14 @@ class DeviceSP:
     self._blocked_by_screensaver = False
 
   @staticmethod
-  def set_onroad_brightness(_ui_state, awake: bool, cur_brightness: float) -> float:
+  def set_onroad_brightness(_ui_state, awake: bool, cur_brightness: float, auto_floor: float, backlight_min: float) -> float:
+    """The onroad brightness setting applied to the auto brightness. auto_floor is upstream's own lowest
+    auto level: an alert never shows darker than that, whatever the setting or the timer."""
     if not awake or not _ui_state.started:
       return cur_brightness
+
+    if _ui_state.sm['selfdriveState'].alertSize != log.SelfdriveState.AlertSize.none:
+      return max(auto_floor, cur_brightness)
 
     if _ui_state.onroad_brightness_timer != 0:
       return cur_brightness
