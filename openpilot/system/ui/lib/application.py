@@ -18,10 +18,18 @@ from typing import TYPE_CHECKING, NamedTuple
 from importlib.resources import as_file, files
 from openpilot.common.swaglog import cloudlog
 from openpilot.common.hardware import HARDWARE, PC
-from openpilot.system.ui.lib.multilang import multilang
+from openpilot.system.ui.lib.multilang import TRANSLATIONS_DIR, multilang
 from openpilot.common.realtime import Ratekeeper
 
 from openpilot.system.ui.sunnypilot.lib.application import GuiApplicationExt
+
+if not hasattr(rl, "color_alpha"):
+  def _color_alpha(color: rl.Color, alpha: float) -> rl.Color:
+    alpha = max(0.0, min(1.0, alpha))
+    return rl.Color(color.r, color.g, color.b, round(color.a * alpha))
+
+  rl.color_alpha = _color_alpha
+
 if TYPE_CHECKING:
   from openpilot.system.ui.widgets import Widget
 
@@ -70,6 +78,7 @@ DEFAULT_TEXT_COLOR = rl.Color(255, 255, 255, int(255 * 0.9))
 # Qt draws fonts accounting for ascent/descent differently, so compensate to match old styles
 # The real scales for the fonts below range from 1.212 to 1.266
 FONT_SCALE = 1.242 if BIG_UI else 1.16
+EXTRA_FONT_CHARS = "–‑✓×°§•X⚙✕◀▶✔⌫⇧␣○●↳çêüñ€£¥"
 
 ASSETS_DIR = files("openpilot.selfdrive").joinpath("assets")
 FONT_DIR = ASSETS_DIR.joinpath("fonts")
@@ -101,6 +110,14 @@ def _opfont_filename(inter_filename: str, lang_code: str) -> str:
   """Map an Inter font filename to the equivalent OpFont filename for a language."""
   weight_name = _OPFONT_WEIGHT.get(inter_filename, "Regular")
   return f"OpFont-{weight_name}-{lang_code}.fnt"
+
+
+def _legacy_font_filename(filename: str) -> str:
+  """Map prebuilt .fnt resources to the source fonts supported by older raylib_nb."""
+  stem = filename.removesuffix(".fnt")
+  if stem.startswith("OpFont-"):
+    return f"OpFont-{stem.split('-')[1]}.otf"
+  return f"{stem}.ttf"
 
 
 class TextAlignment(IntEnum):
@@ -220,6 +237,7 @@ class GuiApplication(GuiApplicationExt):
     self._fonts: dict[FontWeight, rl.Font] = {}
     self._width = width if width is not None else GuiApplication._default_width()
     self._height = height if height is not None else GuiApplication._default_height()
+    self._font_chars: set[str] = set()
     self._active_lang_code: str = ""
     self._font_remap: dict[int, FontWeight] = {}  # old texture ID → weight (for stale references)
 
@@ -698,10 +716,21 @@ class GuiApplication(GuiApplicationExt):
         if not fnt_path.exists() and multilang.requires_unifont():
           filename = f"OpFont-Regular-{self._active_lang_code}.fnt"
           fnt_path = fspath / filename
-        font = rl.load_font(fnt_path.as_posix())
+        if hasattr(rl, "load_font"):
+          font = rl.load_font(fnt_path.as_posix())
+        else:
+          legacy_path = fspath / _legacy_font_filename(filename)
+          chars = self._font_chars or set(map(chr, range(32, 127)))
+          codepoints = sorted(map(ord, chars))
+          font_size = 16 if font_weight == FontWeight.UNIFONT else 200
+          font = rl.load_font_ex(legacy_path.as_posix(), font_size, codepoints, len(codepoints))
         rl.set_texture_filter(font.texture, rl.TextureFilter.TEXTURE_FILTER_BILINEAR)
         self._fonts[font_weight] = font
     return self._fonts[font_weight]
+
+  @property
+  def font_chars(self) -> set[str]:
+    return self._font_chars
 
   @property
   def width(self):
@@ -713,7 +742,13 @@ class GuiApplication(GuiApplicationExt):
 
   def _load_fonts(self):
     self._active_lang_code = multilang.language
-    rl.gui_set_font(self.font(FontWeight.NORMAL))
+    chars = set(map(chr, range(32, 127))) | set(EXTRA_FONT_CHARS) | set("".join(multilang.languages))
+    for code in multilang.languages.values():
+      path = TRANSLATIONS_DIR.joinpath(f"app_{code}.po")
+      if path.exists():
+        chars.update(path.read_text(encoding="utf-8"))
+    self._font_chars = chars
+    self.font(FontWeight.NORMAL)
 
   def on_language_changed(self, lang_code: str):
     # Map old texture IDs → weights so we can remap stale references
@@ -729,7 +764,7 @@ class GuiApplication(GuiApplicationExt):
     # Now safe to unload old fonts
     for f in old_fonts:
       rl.unload_font(f)
-    rl.gui_set_font(self.font(FontWeight.NORMAL))
+    self.font(FontWeight.NORMAL)
     from openpilot.system.ui.lib import text_measure, wrap_text
     text_measure._cache.clear()
     wrap_text._cache.clear()
