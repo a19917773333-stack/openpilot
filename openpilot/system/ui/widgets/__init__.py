@@ -53,6 +53,7 @@ class Widget(abc.ABC):
     self._click_release_time: float | None = None
     self._click_callback: Callable[[], None] | None = None
     self._long_press_callback: Callable[[], None] | None = None
+    self._long_press_seconds = 0.45
     self._press_started: list[float | None] = [None] * MAX_TOUCH_SLOTS
     self._multi_touch = False
     self.__was_awake = True
@@ -100,8 +101,9 @@ class Widget(abc.ABC):
     """Set a callback to be called when the widget is clicked."""
     self._click_callback = click_callback
 
-  def set_long_press_callback(self, callback: Callable[[], None]) -> None:
+  def set_long_press_callback(self, callback: Callable[[], None], hold_seconds: float = 0.45) -> None:
     self._long_press_callback = callback
+    self._long_press_seconds = max(0.0, hold_seconds)
 
   def set_touch_valid_callback(self, touch_callback: Callable[[], bool]) -> None:
     """Set a callback to determine if the widget can be clicked."""
@@ -204,7 +206,7 @@ class Widget(abc.ABC):
 
     if self._long_press_callback is not None and touch_valid:
       for slot, started in enumerate(self._press_started):
-        if started is not None and self.__is_pressed[slot] and time.monotonic() - started >= 0.45:
+        if started is not None and self.__is_pressed[slot] and time.monotonic() - started >= self._long_press_seconds:
           # Clear tracking before opening help so release cannot activate a toggle or action.
           self._press_started[slot] = None
           self.__is_pressed[slot] = False

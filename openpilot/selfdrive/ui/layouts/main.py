@@ -38,10 +38,10 @@ class MainLayout(Widget):
     # Initialize layouts
     self._home_layout = HomeLayout()
     self._home_body_layout = BodyLayout()
-    self._settings_layout = SettingsLayout()
+    self._settings_layout = SettingsLayout(self._wifi_manager)
     self._layouts: dict[MainState, Widget] = {
       MainState.HOME: self._home_layout,
-      MainState.SETTINGS: SettingsLayout(self._wifi_manager),
+      MainState.SETTINGS: self._settings_layout,
       MainState.ONROAD: AugmentedRoadView(),
     }
 

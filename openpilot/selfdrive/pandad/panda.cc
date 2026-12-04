@@ -120,6 +120,11 @@ void Panda::send_heartbeat(bool engaged, bool engaged_mads) {
 }
 
 
+void Panda::send_tesla_feature_flags(uint32_t flags) {
+  handle->control_write(0xf4, (uint16_t)(flags & 0xFFFFU), (uint16_t)(flags >> 16));
+}
+
+
 void Panda::set_can_fd_auto(uint16_t bus, bool enabled) {
   handle->control_write(0xe8, bus, enabled);
 }

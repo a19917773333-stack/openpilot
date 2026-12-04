@@ -42,7 +42,7 @@ class DeviceLayoutSP(DeviceLayout):
   def _initialize_items(self):
     DeviceLayout._initialize_items(self)
 
-    # Using dual button with no right button for better alignment
+    # Always Offroad uses a dual button with a hidden right button for alignment.
     self._always_offroad_btn = dual_button_item_sp(
       left_text=lambda: tr("Enable Always Offroad"),
       left_callback=self._handle_always_offroad,
@@ -50,6 +50,62 @@ class DeviceLayoutSP(DeviceLayout):
       right_callback=None,
     )
     self._always_offroad_btn.action_item.right_button.set_visible(False)
+
+    self._kill_nag_btn = dual_button_item_sp(
+      left_text=lambda: "Kill Nag",
+      left_callback=self._handle_kill_nag,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._kill_nag_btn.action_item.right_button.set_visible(False)
+
+    self._disable_driver_monitoring_btn = dual_button_item_sp(
+      left_text=lambda: "Disable Driver Monitoring",
+      left_callback=self._handle_disable_driver_monitoring,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._disable_driver_monitoring_btn.action_item.right_button.set_visible(False)
+    self._service_mode_btn = dual_button_item_sp(
+      left_text=lambda: "Service Mode",
+      left_callback=None,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._service_mode_btn.action_item.right_button.set_visible(False)
+    self._service_mode_btn.action_item.left_button.set_long_press_callback(self._handle_service_mode, hold_seconds=5.0)
+
+    self._tesla_bridge_lat_btn = dual_button_item_sp(
+      left_text=lambda: "Tesla FSD Bridge Lateral",
+      left_callback=self._handle_tesla_bridge_lat,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._tesla_bridge_lat_btn.action_item.right_button.set_visible(False)
+
+    self._tesla_bridge_long_btn = dual_button_item_sp(
+      left_text=lambda: "Tesla FSD Bridge Long",
+      left_callback=self._handle_tesla_bridge_long,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._tesla_bridge_long_btn.action_item.right_button.set_visible(False)
+
+    self._tesla_alpha_long_btn = dual_button_item_sp(
+      left_text=lambda: "Alpha Longitudinal",
+      left_callback=self._handle_tesla_alpha_long,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._tesla_alpha_long_btn.action_item.right_button.set_visible(False)
+
+    self._tesla_jerk_limit_btn = dual_button_item_sp(
+      left_text=lambda: "0x209 Jerk Limit",
+      left_callback=self._handle_tesla_jerk_limit,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._tesla_jerk_limit_btn.action_item.right_button.set_visible(False)
 
     self._max_time_offroad = option_item_sp(
       title=lambda: tr("Max Time Offroad"),
@@ -181,6 +237,50 @@ class DeviceLayoutSP(DeviceLayout):
     gui_app.push_widget(ConfirmDialog(_offroad_mode_str, tr("Confirm"), callback=lambda result: _set_always_offroad(result)))
 
   @staticmethod
+  def _handle_kill_nag():
+    try:
+      enabled = not ui_state.params.get_bool("TeslaKillNag")
+    except Exception:
+      enabled = True
+    ui_state.params.put_bool("TeslaKillNag", enabled)
+
+  @staticmethod
+  def _handle_disable_driver_monitoring():
+    try:
+      enabled = not ui_state.params.get_bool("TeslaDisableDriverMonitoring")
+    except Exception:
+      enabled = True
+    ui_state.params.put_bool("TeslaDisableDriverMonitoring", enabled)
+
+  @staticmethod
+  def _handle_service_mode():
+    ui_state.params.put_bool("TeslaServiceModeRequest", True)
+
+  @staticmethod
+  def _handle_tesla_bridge_lat():
+    enabled = not ui_state.params.get_bool("TeslaFsdBridgeLat")
+    ui_state.params.put_bool("TeslaFsdBridgeLat", enabled)
+
+  @staticmethod
+  def _handle_tesla_bridge_long():
+    enabled = not ui_state.params.get_bool("TeslaFsdLongChill")
+    ui_state.params.put_bool("TeslaFsdLongChill", enabled)
+    if enabled:
+      ui_state.params.put_bool("AlphaLongitudinalEnabled", False)
+
+  @staticmethod
+  def _handle_tesla_alpha_long():
+    enabled = not ui_state.params.get_bool("AlphaLongitudinalEnabled")
+    ui_state.params.put_bool("AlphaLongitudinalEnabled", enabled)
+    if enabled:
+      ui_state.params.put_bool("TeslaFsdLongChill", False)
+
+  @staticmethod
+  def _handle_tesla_jerk_limit():
+    enabled = not ui_state.params.get_bool("TeslaFsdJerkLimit")
+    ui_state.params.put_bool("TeslaFsdJerkLimit", enabled)
+
+  @staticmethod
   def _update_max_time_offroad_label(value: int) -> str:
     label = tr("Always On") if value == 0 else f"{value}" + tr("m") if value < 60 else f"{value // 60}" + tr("h")
     label += tr(" (Default)") if value == 1800 else ""
@@ -198,13 +298,56 @@ class DeviceLayoutSP(DeviceLayout):
     self._always_offroad_btn.action_item.left_button.set_text(offroad_mode_btn_text)
     self._always_offroad_btn.action_item.left_button.set_button_style(offroad_mode_btn_style)
 
-    # Position
-    if self._scroller._items.__contains__(self._always_offroad_btn):
-      self._scroller._items.remove(self._always_offroad_btn)
+    try:
+      kill_nag = ui_state.params.get_bool("TeslaKillNag")
+    except Exception:
+      kill_nag = False
+    self._kill_nag_btn.action_item.left_button.set_button_style(ButtonStyle.PRIMARY if kill_nag else ButtonStyle.NORMAL)
+
+    try:
+      disable_driver_monitoring = ui_state.params.get_bool("TeslaDisableDriverMonitoring")
+    except Exception:
+      disable_driver_monitoring = False
+    self._disable_driver_monitoring_btn.action_item.left_button.set_button_style(
+      ButtonStyle.PRIMARY if disable_driver_monitoring else ButtonStyle.NORMAL
+    )
+
+    bridge_lat = ui_state.params.get_bool("TeslaFsdBridgeLat")
+    bridge_long = ui_state.params.get_bool("TeslaFsdLongChill")
+    alpha_long = ui_state.params.get_bool("AlphaLongitudinalEnabled")
+    jerk_limit = ui_state.params.get_bool("TeslaFsdJerkLimit")
+    self._tesla_bridge_lat_btn.action_item.left_button.set_button_style(
+      ButtonStyle.PRIMARY if bridge_lat else ButtonStyle.NORMAL
+    )
+    self._tesla_bridge_long_btn.action_item.left_button.set_button_style(
+      ButtonStyle.PRIMARY if bridge_long else ButtonStyle.NORMAL
+    )
+    self._tesla_alpha_long_btn.action_item.left_button.set_button_style(
+      ButtonStyle.PRIMARY if alpha_long else ButtonStyle.NORMAL
+    )
+    self._tesla_jerk_limit_btn.action_item.left_button.set_button_style(
+      ButtonStyle.PRIMARY if jerk_limit else ButtonStyle.NORMAL
+    )
+
+    # Keep Tesla actions as independent, full-width rows.
+    tesla_rows = (self._always_offroad_btn, self._kill_nag_btn,
+                  self._disable_driver_monitoring_btn, self._service_mode_btn,
+                  self._tesla_bridge_lat_btn, self._tesla_bridge_long_btn,
+                  self._tesla_alpha_long_btn, self._tesla_jerk_limit_btn)
+    for item in tesla_rows:
+      if self._scroller._items.__contains__(item):
+        self._scroller._items.remove(item)
     if ui_state.is_offroad() and not always_offroad:
-      self._scroller._items.insert(len(self._scroller._items) - 1, self._always_offroad_btn)
+      insert_at = len(self._scroller._items) - 1
+      for offset, item in enumerate(tesla_rows):
+        self._scroller._items.insert(insert_at + offset, item)
     else:
-      self._scroller._items.insert(0, self._always_offroad_btn)
+      for offset, item in enumerate(tesla_rows):
+        self._scroller._items.insert(offset, item)
+
+    for item in (self._tesla_bridge_lat_btn, self._tesla_bridge_long_btn,
+                 self._tesla_alpha_long_btn, self._tesla_jerk_limit_btn):
+      item.action_item.left_button.set_enabled(ui_state.is_offroad())
 
     # Quiet Mode button
     self._quiet_mode_and_dcam.action_item.left_button.set_button_style(ButtonStyle.PRIMARY if ui_state.params.get_bool("QuietMode") else ButtonStyle.NORMAL)

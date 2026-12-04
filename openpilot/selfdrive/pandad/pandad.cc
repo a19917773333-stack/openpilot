@@ -258,7 +258,7 @@ void send_peripheral_state(Panda *panda, PubMaster *pm) {
   pm->send("peripheralState", msg);
 }
 
-void process_panda_state(Panda *panda, PubMaster *pm, bool engaged, bool engaged_mads, bool is_onroad, bool spoofing_started, bool always_offroad) {
+void process_panda_state(Panda *panda, PubMaster *pm, bool engaged, bool engaged_mads, uint32_t tesla_feature_flags, bool is_onroad, bool spoofing_started, bool always_offroad) {
   auto ignition_opt = send_panda_states(pm, panda, is_onroad, spoofing_started, always_offroad);
   if (!ignition_opt) {
     LOGE("Failed to get ignition_opt");
@@ -266,6 +266,7 @@ void process_panda_state(Panda *panda, PubMaster *pm, bool engaged, bool engaged
   }
 
   panda->send_heartbeat(engaged, engaged_mads);
+  panda->send_tesla_feature_flags(tesla_feature_flags);
 }
 
 void process_peripheral_state(Panda *panda, PubMaster *pm, bool no_fan_control, bool is_onroad) {
@@ -361,6 +362,7 @@ void pandad_run(Panda *panda) {
   SubMaster sm({"selfdriveState", "deviceState", "selfdriveStateSP"});
   PubMaster pm({"can", "pandaStates", "peripheralState"});
   PandaSafety panda_safety(panda);
+  Params params;
   bool engaged = false;
   bool engaged_mads = false;
   bool is_onroad = false;
@@ -369,6 +371,7 @@ void pandad_run(Panda *panda) {
   // Main loop: receive CAN first, then process lower priority panda and peripheral state.
   while (!do_exit) {
     can_recv(panda, &pm);
+    panda_safety.processTeslaServiceModeRequest(!is_onroad);
 
     // Process peripheral state at 20 Hz
     if (rk.frame() % 5 == 0) {
@@ -384,7 +387,24 @@ void pandad_run(Panda *panda) {
       }
       engaged_mads = process_mads_heartbeat(&sm);
       always_offroad = panda_safety.getOffroadMode();
-      process_panda_state(panda, &pm, engaged, engaged_mads, is_onroad, spoofing_started, always_offroad);
+      uint32_t tesla_feature_flags = 0U;
+      if (params.getBool("TeslaKillNag")) {
+        tesla_feature_flags |= 1U;
+      }
+      if (params.getBool("TeslaDisableDriverMonitoring") &&
+          panda_safety.supportsTeslaDriverMonitoring()) {
+        tesla_feature_flags |= 2U;
+      }
+      if (params.getBool("AlphaLongitudinalEnabled")) {
+        tesla_feature_flags |= 4U;
+      }
+      if (params.getBool("TeslaFsdBridgeLat")) {
+        tesla_feature_flags |= 8U;
+      }
+      if (params.getBool("TeslaFsdLongChill")) {
+        tesla_feature_flags |= 16U;
+      }
+      process_panda_state(panda, &pm, engaged, engaged_mads, tesla_feature_flags, is_onroad, spoofing_started, always_offroad);
       panda_safety.configureSafetyMode(is_onroad);
     }
 

@@ -1,4 +1,5 @@
 #include "selfdrive/pandad/pandad.h"
+#include <array>
 #include "openpilot/cereal/messaging/messaging.h"
 #include "common/swaglog.h"
 
@@ -79,6 +80,9 @@ void PandaSafety::setSafetyMode(const std::vector<std::string> &params_string) {
   cereal::CarParams::SafetyModel safety_model = safety_configs[0].getSafetyModel();
   uint16_t safety_param = safety_configs[0].getSafetyParam();
 
+  const std::string car_fingerprint = car_params.getCarFingerprint();
+  tesla_dms_vehicle_supported_ = safety_model == cereal::CarParams::SafetyModel::TESLA &&
+      (car_fingerprint == "TESLA_MODEL_3" || car_fingerprint == "TESLA_MODEL_Y");
   LOGW("setting safety model: %d, param: %d, alternative experience: %d, param_sp: %d", (int)safety_model, safety_param, alternative_experience, safety_param_sp);
   panda_->set_alternative_experience(alternative_experience, safety_param_sp);
   panda_->set_safety_model(safety_model, safety_param);
@@ -87,4 +91,71 @@ void PandaSafety::setSafetyMode(const std::vector<std::string> &params_string) {
 bool PandaSafety::getOffroadMode() {
   auto offroad_mode = params_.getBool("OffroadMode");
   return offroad_mode;
+}
+
+void PandaSafety::sendTeslaServiceModeFrame() {
+  MessageBuilder msg;
+  auto evt = msg.initEvent();
+  auto can_sends = evt.initSendcan(1);
+  can_sends[0].setAddress(0x339);
+  can_sends[0].setSrc(1);
+  const std::array<uint8_t, 8> payload = {0U, 0U, 0U, 0U, 0U, 0x80U, 0U, 0U};
+  can_sends[0].setDat(kj::arrayPtr(payload.data(), payload.size()));
+  panda_->can_send(evt.getSendcan());
+}
+
+void PandaSafety::processTeslaServiceModeRequest(bool allow) {
+  if (!allow) {
+    if (service_mode_active_) {
+      params_.putBool("TeslaServiceModeRequest", false);
+      service_mode_active_ = false;
+      service_mode_frames_remaining_ = 0;
+      service_mode_cleanup_frames_ = 0;
+      LOGW("Tesla service mode request aborted on-road");
+    }
+    return;
+  }
+
+  if (!service_mode_active_) {
+    if (!params_.getBool("TeslaServiceModeRequest")) {
+      return;
+    }
+    // Only the fixed 0x339 payload is allowed in this temporary noOutput mode.
+    panda_->set_safety_model(cereal::CarParams::SafetyModel::NO_OUTPUT, 2U);
+    service_mode_active_ = true;
+    service_mode_start_delay_frames_ = 3;
+    service_mode_frames_remaining_ = 4;
+    service_mode_tx_divider_ = 0;
+    service_mode_cleanup_frames_ = 0;
+    LOGW("Tesla service mode request armed on CAN2/Vcan");
+    return;
+  }
+
+  if (service_mode_start_delay_frames_ > 0) {
+    service_mode_start_delay_frames_--;
+    return;
+  }
+
+  if (service_mode_frames_remaining_ > 0) {
+    service_mode_tx_divider_++;
+    if (service_mode_tx_divider_ >= 2) {  // 50 Hz from the 100 Hz pandad loop
+      service_mode_tx_divider_ = 0;
+      sendTeslaServiceModeFrame();
+      service_mode_frames_remaining_--;
+      if (service_mode_frames_remaining_ == 0) {
+        service_mode_cleanup_frames_ = 3;
+      }
+    }
+    return;
+  }
+
+  if (service_mode_cleanup_frames_ > 0) {
+    service_mode_cleanup_frames_--;
+    if (service_mode_cleanup_frames_ == 0) {
+      panda_->set_safety_model(cereal::CarParams::SafetyModel::NO_OUTPUT);
+      params_.putBool("TeslaServiceModeRequest", false);
+      service_mode_active_ = false;
+      LOGW("Tesla service mode request sent: 0x339 x4 on CAN2/Vcan");
+    }
+  }
 }
