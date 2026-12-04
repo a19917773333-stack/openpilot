@@ -25,6 +25,21 @@ STATE_TO_DISPLAY_TEXT = {
 }
 
 
+def get_version_description() -> str:
+  description = ui_state.params.get("UpdaterCurrentDescription")
+  if description:
+    return description
+
+  version = ui_state.params.get("Version") or ""
+  branch = ui_state.params.get("GitBranch") or ""
+  commit = (ui_state.params.get("GitCommit") or "")[:6]
+  return " / ".join(part for part in (version, branch, commit) if part)
+
+
+def get_current_branch() -> str:
+  return ui_state.params.get("UpdaterTargetBranch") or ui_state.params.get("GitBranch") or ""
+
+
 def time_ago(date: datetime.datetime | None) -> str:
   if not date:
     return tr("never")
@@ -56,7 +71,7 @@ class SoftwareLayout(Widget):
     super().__init__()
 
     self._onroad_label = ListItem(lambda: tr("Updates are only downloaded while the car is off."), action_item=None)
-    self._version_item = text_item(lambda: tr("Current Version"), ui_state.params.get("UpdaterCurrentDescription") or "")
+    self._version_item = text_item(lambda: tr("Current Version"), get_version_description())
     self._download_btn = button_item(lambda: tr("Download"), lambda: tr("CHECK"), callback=self._on_download_update)
 
     # Install button is initially hidden
@@ -69,7 +84,7 @@ class SoftwareLayout(Widget):
 
     # Branch switcher
     self._branch_btn = button_item(lambda: tr("Target Branch"), lambda: tr("SELECT"), callback=self._on_select_branch)
-    self._branch_btn.action_item.set_value(ui_state.params.get("UpdaterTargetBranch") or "")
+    self._branch_btn.action_item.set_value(get_current_branch())
     self._branch_dialog: MultiOptionDialog | None = None
 
     self._scroller = Scroller([
@@ -93,7 +108,7 @@ class SoftwareLayout(Widget):
     self._onroad_label.set_visible(ui_state.is_onroad())
 
     # Update current version and release notes
-    current_desc = ui_state.params.get("UpdaterCurrentDescription") or ""
+    current_desc = get_version_description()
     current_release_notes = (ui_state.params.get("UpdaterCurrentReleaseNotes") or b"").decode("utf-8", "replace")
     self._version_item.action_item.set_text(current_desc)
     self._version_item.set_description(current_release_notes)
@@ -137,7 +152,7 @@ class SoftwareLayout(Widget):
       self._download_btn.action_item.set_enabled(not self._waiting_for_updater)
 
     # Update target branch button value
-    current_branch = ui_state.params.get("UpdaterTargetBranch") or ""
+    current_branch = get_current_branch()
     self._branch_btn.action_item.set_value(current_branch)
 
     # Update install button
@@ -191,7 +206,7 @@ class SoftwareLayout(Widget):
         branches.remove(b)
         branches.insert(0, b)
 
-    current_target = ui_state.params.get("UpdaterTargetBranch") or ""
+    current_target = get_current_branch()
 
     def handle_selection(result: DialogResult):
       # Confirmed selection
