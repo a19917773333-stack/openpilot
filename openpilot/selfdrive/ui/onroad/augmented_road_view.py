@@ -96,6 +96,7 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
 
     # Custom UI extension point - add custom overlays here
     # Use self._content_rect for positioning within camera bounds
+    self.render_kill_nag_toggle(self._content_rect)
 
     # End clipping region
     rl.end_scissor_mode()
@@ -103,7 +104,10 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
     # Draw colored border based on driving state
     self._draw_border(rect)
 
-  def _handle_mouse_press(self, _):
+  def _handle_mouse_press(self, mouse_pos):
+    # Let the onroad Kill Nag switch consume taps inside its own rect
+    if self.kill_nag_toggle_contains(mouse_pos):
+      return
     if self._click_callback is not None:
       self._click_callback()
 

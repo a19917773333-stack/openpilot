@@ -91,6 +91,22 @@ class DeviceLayoutSP(DeviceLayout):
     )
     self._tesla_bridge_long_btn.action_item.right_button.set_visible(False)
 
+    self._tesla_kick_ass_btn = dual_button_item_sp(
+      left_text=lambda: "Tesla Kick Ass",
+      left_callback=self._handle_tesla_kick_ass,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._tesla_kick_ass_btn.action_item.right_button.set_visible(False)
+
+    self._tesla_catch_up_btn = dual_button_item_sp(
+      left_text=lambda: "Tesla Catch Up",
+      left_callback=self._handle_tesla_catch_up,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._tesla_catch_up_btn.action_item.right_button.set_visible(False)
+
     self._tesla_alpha_long_btn = dual_button_item_sp(
       left_text=lambda: "Alpha Longitudinal",
       left_callback=self._handle_tesla_alpha_long,
@@ -269,6 +285,16 @@ class DeviceLayoutSP(DeviceLayout):
       ui_state.params.put_bool("AlphaLongitudinalEnabled", False)
 
   @staticmethod
+  def _handle_tesla_kick_ass():
+    enabled = not ui_state.params.get_bool("TeslaKickAss")
+    ui_state.params.put_bool("TeslaKickAss", enabled)
+
+  @staticmethod
+  def _handle_tesla_catch_up():
+    enabled = not ui_state.params.get_bool("TeslaCatchUp")
+    ui_state.params.put_bool("TeslaCatchUp", enabled)
+
+  @staticmethod
   def _handle_tesla_alpha_long():
     enabled = not ui_state.params.get_bool("AlphaLongitudinalEnabled")
     ui_state.params.put_bool("AlphaLongitudinalEnabled", enabled)
@@ -314,6 +340,8 @@ class DeviceLayoutSP(DeviceLayout):
 
     bridge_lat = ui_state.params.get_bool("TeslaFsdBridgeLat")
     bridge_long = ui_state.params.get_bool("TeslaFsdLongChill")
+    kick_ass = ui_state.params.get_bool("TeslaKickAss")
+    catch_up = ui_state.params.get_bool("TeslaCatchUp")
     alpha_long = ui_state.params.get_bool("AlphaLongitudinalEnabled")
     jerk_limit = ui_state.params.get_bool("TeslaFsdJerkLimit")
     self._tesla_bridge_lat_btn.action_item.left_button.set_button_style(
@@ -321,6 +349,12 @@ class DeviceLayoutSP(DeviceLayout):
     )
     self._tesla_bridge_long_btn.action_item.left_button.set_button_style(
       ButtonStyle.PRIMARY if bridge_long else ButtonStyle.NORMAL
+    )
+    self._tesla_kick_ass_btn.action_item.left_button.set_button_style(
+      ButtonStyle.PRIMARY if kick_ass else ButtonStyle.NORMAL
+    )
+    self._tesla_catch_up_btn.action_item.left_button.set_button_style(
+      ButtonStyle.PRIMARY if catch_up else ButtonStyle.NORMAL
     )
     self._tesla_alpha_long_btn.action_item.left_button.set_button_style(
       ButtonStyle.PRIMARY if alpha_long else ButtonStyle.NORMAL
@@ -333,6 +367,7 @@ class DeviceLayoutSP(DeviceLayout):
     tesla_rows = (self._always_offroad_btn, self._kill_nag_btn,
                   self._disable_driver_monitoring_btn, self._service_mode_btn,
                   self._tesla_bridge_lat_btn, self._tesla_bridge_long_btn,
+                  self._tesla_kick_ass_btn, self._tesla_catch_up_btn,
                   self._tesla_alpha_long_btn, self._tesla_jerk_limit_btn)
     for item in tesla_rows:
       if self._scroller._items.__contains__(item):
@@ -346,6 +381,7 @@ class DeviceLayoutSP(DeviceLayout):
         self._scroller._items.insert(offset, item)
 
     for item in (self._tesla_bridge_lat_btn, self._tesla_bridge_long_btn,
+                 self._tesla_kick_ass_btn, self._tesla_catch_up_btn,
                  self._tesla_alpha_long_btn, self._tesla_jerk_limit_btn):
       item.action_item.left_button.set_enabled(ui_state.is_offroad())
 

@@ -8,6 +8,7 @@ import raylib_nb as rl
 from openpilot.common.filter_simple import FirstOrderFilter
 from openpilot.selfdrive.ui.ui_state import UIStatus, ui_state
 from openpilot.system.ui.lib.application import gui_app
+from openpilot.selfdrive.ui.sunnypilot.onroad.kill_nag_toggle import KillNagToggle
 
 BORDER_COLORS_SP = {
   UIStatus.LAT_ONLY: rl.Color(0x00, 0xC8, 0xC8, 0xFF),  # Cyan for lateral-only state
@@ -22,6 +23,14 @@ FADE_BANDS = ((0.0, 0.4, 0, 20), (0.4, 0.75, 20, 110), (0.75, 1.0, 110, 210))
 class AugmentedRoadViewSP:
   def __init__(self):
     self._fade_alpha_filter = FirstOrderFilter(0, 0.1, 1 / gui_app.target_fps)
+    self._kill_nag_toggle = KillNagToggle()
+    self._kill_nag_toggle.set_click_callback(self._kill_nag_toggle.toggle)
+
+  def render_kill_nag_toggle(self, content_rect) -> None:
+    self._kill_nag_toggle.render(self._kill_nag_toggle.anchored_rect(content_rect))
+
+  def kill_nag_toggle_contains(self, mouse_pos) -> bool:
+    return rl.check_collision_point_rec(rl.Vector2(mouse_pos.x, mouse_pos.y), self._kill_nag_toggle.rect)
 
   def update_fade_out_bottom_overlay(self, _content_rect):
     # Fade out bottom of overlays for looks (only when engaged)
