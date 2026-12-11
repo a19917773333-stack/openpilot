@@ -255,6 +255,7 @@ inline static std::unordered_map<std::string, ParamKeyAttributes> keys = {
     {"TeslaFsdJerkMax", {PERSISTENT | BACKUP, FLOAT, "3.0"}},
     {"TeslaMadsScreenButton", {PERSISTENT | BACKUP, INT, "0"}},
     {"TeslaKillNag", {PERSISTENT | BACKUP, BOOL, "0"}},
+    {"TeslaSLNag", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"TeslaDisableDriverMonitoring", {PERSISTENT | BACKUP, BOOL, "0"}},
     {"TeslaServiceModeRequest", {CLEAR_ON_MANAGER_START | CLEAR_ON_ONROAD_TRANSITION, BOOL, "0"}},
     {"TeslaTrafficSignalControlEnabled", {PERSISTENT | BACKUP, BOOL, "0"}},

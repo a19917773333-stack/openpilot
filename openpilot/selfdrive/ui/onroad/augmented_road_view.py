@@ -105,7 +105,7 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
     self._draw_border(rect)
 
   def _handle_mouse_press(self, mouse_pos):
-    # Let the onroad Kill Nag switch consume taps inside its own rect
+    # Let the onroad NAG switches consume taps inside their rects
     if self.kill_nag_toggle_contains(mouse_pos):
       return
     if self._click_callback is not None:

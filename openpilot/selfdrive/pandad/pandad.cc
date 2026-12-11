@@ -391,6 +391,9 @@ void pandad_run(Panda *panda) {
       if (params.getBool("TeslaKillNag")) {
         tesla_feature_flags |= 1U;
       }
+      if (params.getBool("TeslaSLNag")) {
+        tesla_feature_flags |= 32U;
+      }
       if (params.getBool("TeslaDisableDriverMonitoring") &&
           panda_safety.supportsTeslaDriverMonitoring()) {
         tesla_feature_flags |= 2U;

@@ -59,6 +59,14 @@ class DeviceLayoutSP(DeviceLayout):
     )
     self._kill_nag_btn.action_item.right_button.set_visible(False)
 
+    self._sl_nag_btn = dual_button_item_sp(
+      left_text=lambda: "SL NAG",
+      left_callback=self._handle_sl_nag,
+      right_text=lambda: "",
+      right_callback=None,
+    )
+    self._sl_nag_btn.action_item.right_button.set_visible(False)
+
     self._disable_driver_monitoring_btn = dual_button_item_sp(
       left_text=lambda: "Disable Driver Monitoring",
       left_callback=self._handle_disable_driver_monitoring,
@@ -259,6 +267,18 @@ class DeviceLayoutSP(DeviceLayout):
     except Exception:
       enabled = True
     ui_state.params.put_bool("TeslaKillNag", enabled)
+    if enabled:
+      ui_state.params.put_bool("TeslaSLNag", False)
+
+  @staticmethod
+  def _handle_sl_nag():
+    try:
+      enabled = not ui_state.params.get_bool("TeslaSLNag")
+    except Exception:
+      enabled = True
+    ui_state.params.put_bool("TeslaSLNag", enabled)
+    if enabled:
+      ui_state.params.put_bool("TeslaKillNag", False)
 
   @staticmethod
   def _handle_disable_driver_monitoring():
@@ -331,6 +351,12 @@ class DeviceLayoutSP(DeviceLayout):
     self._kill_nag_btn.action_item.left_button.set_button_style(ButtonStyle.PRIMARY if kill_nag else ButtonStyle.NORMAL)
 
     try:
+      sl_nag = ui_state.params.get_bool("TeslaSLNag")
+    except Exception:
+      sl_nag = False
+    self._sl_nag_btn.action_item.left_button.set_button_style(ButtonStyle.PRIMARY if sl_nag else ButtonStyle.NORMAL)
+
+    try:
       disable_driver_monitoring = ui_state.params.get_bool("TeslaDisableDriverMonitoring")
     except Exception:
       disable_driver_monitoring = False
@@ -365,6 +391,7 @@ class DeviceLayoutSP(DeviceLayout):
 
     # Keep Tesla actions as independent, full-width rows.
     tesla_rows = (self._always_offroad_btn, self._kill_nag_btn,
+                  self._sl_nag_btn,
                   self._disable_driver_monitoring_btn, self._service_mode_btn,
                   self._tesla_bridge_lat_btn, self._tesla_bridge_long_btn,
                   self._tesla_kick_ass_btn, self._tesla_catch_up_btn,
