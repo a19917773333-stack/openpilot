@@ -26,6 +26,8 @@ NARROW_ROAD_CAM = VisionStreamType.VISION_STREAM_NARROW_ROAD
 WIDE_CAM = VisionStreamType.VISION_STREAM_WIDE_ROAD
 DEFAULT_DEVICE_CAMERA = DEVICE_CAMERAS["tici", "ar0231"]
 
+KICK_ASS_BORDER_COLOR = rl.Color(0xF5, 0x9E, 0x0B, 0xFF)
+
 BORDER_COLORS = {
   UIStatus.DISENGAGED: rl.Color(0x12, 0x28, 0x39, 0xFF),  # Blue for disengaged state
   UIStatus.OVERRIDE: rl.Color(0x89, 0x92, 0x8D, 0xFF),  # Gray for override state
@@ -118,7 +120,12 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
   def _draw_border(self, rect: rl.Rectangle):
     rl.draw_rectangle_lines_ex(rect, UI_BORDER_SIZE, rl.BLACK)
     border_roundness = 0.12
-    border_color = BORDER_COLORS.get(ui_state.status, BORDER_COLORS[UIStatus.DISENGAGED])
+    car_state_sp = ui_state.sm["carStateSP"]
+    kick_ass_active = (ui_state.status == UIStatus.ENGAGED and
+                       car_state_sp is not None and
+                       getattr(car_state_sp, "kickAssActive", False))
+    border_color = (KICK_ASS_BORDER_COLOR if kick_ass_active else
+                    BORDER_COLORS.get(ui_state.status, BORDER_COLORS[UIStatus.DISENGAGED]))
     border_rect = rl.Rectangle(rect.x + UI_BORDER_SIZE, rect.y + UI_BORDER_SIZE,
                                rect.width - 2 * UI_BORDER_SIZE, rect.height - 2 * UI_BORDER_SIZE)
     rl.draw_rectangle_rounded_lines_ex(border_rect, border_roundness, 10, UI_BORDER_SIZE, border_color)

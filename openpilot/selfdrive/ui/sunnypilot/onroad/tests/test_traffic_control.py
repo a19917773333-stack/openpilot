@@ -1,13 +1,18 @@
 from types import SimpleNamespace
+
 import pyray as rl
 import pytest
 
 import openpilot.cereal.messaging as messaging
 import openpilot.selfdrive.ui.sunnypilot.onroad.traffic_control as traffic_control_module
 from openpilot.selfdrive.ui.sunnypilot.onroad.traffic_control import (
+  CAPTURE_SECONDS,
   TrafficSignalDisplayState,
   TRAFFIC_CARD_WIDTH,
   TRAFFIC_CARD_HEIGHT,
+  TRAFFIC_INFO_GAP,
+  TRAFFIC_INFO_HEIGHT,
+  TRAFFIC_INFO_WIDTH,
   TRAFFIC_LIGHT_HOUSING_HEIGHT,
   TRAFFIC_LIGHT_HOUSING_WIDTH,
   TRAFFIC_LIGHT_RADIUS,
@@ -36,23 +41,38 @@ def target(*, light=1, raw_distance=80.0, remaining=35.0, reference=5.0,
   )
 
 
+def raw_target(*, light=1, distance=23.5, available=True):
+  return SimpleNamespace(
+    available=available,
+    lightState=light,
+    distance=distance,
+  )
+
+
 def display_state(**kwargs):
   return TrafficSignalDisplayState.from_plan(target(**kwargs))
 
 
 class FakeSubMaster(dict):
-  def __init__(self, traffic_target):
-    super().__init__(longitudinalPlanSP=SimpleNamespace(teslaTrafficControl=traffic_target))
-    self.alive = {"longitudinalPlanSP": True}
-    self.valid = {"longitudinalPlanSP": True}
-    self.updated = {"longitudinalPlanSP": True}
-    self.seen = {"longitudinalPlanSP": True}
-    self.logMonoTime = {"longitudinalPlanSP": 0}
+  def __init__(self, traffic_target, raw=None):
+    super().__init__(
+      longitudinalPlanSP=SimpleNamespace(teslaTrafficControl=traffic_target),
+      carStateSP=SimpleNamespace(teslaTrafficControl=raw or raw_target()),
+      trafficLightCollect=SimpleNamespace(savedCount=0),
+    )
+    services = tuple(self)
+    self.alive = {service: True for service in services}
+    self.valid = {service: True for service in services}
+    self.updated = {service: True for service in services}
+    self.seen = {service: True for service in services}
+    self.logMonoTime = {service: 0 for service in services}
+    self.recv_frame = {service: 1 for service in services}
 
 
-def make_renderer(monkeypatch, traffic_target):
-  fake_sm = FakeSubMaster(traffic_target)
-  monkeypatch.setattr(traffic_control_module, "gui_app", SimpleNamespace(font=lambda _weight: object(), frame=0))
+def make_renderer(monkeypatch, traffic_target, raw=None):
+  fake_sm = FakeSubMaster(traffic_target, raw)
+  monkeypatch.setattr(traffic_control_module, "gui_app",
+                      SimpleNamespace(font=lambda _weight: object(), frame=0, target_fps=60))
   monkeypatch.setattr(traffic_control_module.ui_state, "sm", fake_sm)
   return traffic_control_module.TrafficControlRenderer(), fake_sm
 
@@ -63,6 +83,27 @@ def test_view_model_displays_actual_signal_color():
   assert state.has_signal
   assert state.light_state == 1
   assert not state.flashing
+
+
+def test_view_model_exposes_raw_tesla_light_and_stop_line_distance():
+  state = TrafficSignalDisplayState.from_plan(target(raw_fresh=True), raw_target(light=3, distance=23.5))
+  assert state.raw_valid
+  assert state.raw_light_state == 3
+  assert state.stop_line_distance == 23.5
+
+
+@pytest.mark.parametrize(("raw", "fresh"), [
+  (None, True),
+  (raw_target(available=False), True),
+  (raw_target(light=5), True),
+  (raw_target(distance=255.0), True),
+  (raw_target(light=2, distance=40.0), False),
+])
+def test_view_model_hides_stale_or_invalid_raw_status(raw, fresh):
+  state = TrafficSignalDisplayState.from_plan(target(raw_fresh=fresh), raw)
+  assert not state.raw_valid
+  assert state.raw_light_state == -1
+  assert state.stop_line_distance == 0.0
 
 
 def test_renderer_consumes_latest_green_after_missing_update_pulse(monkeypatch):
@@ -79,6 +120,18 @@ def test_renderer_consumes_latest_green_after_missing_update_pulse(monkeypatch):
   renderer.update()
   assert renderer.state.light_state == 2
   assert not traffic_control_highlighted(renderer.state)
+
+
+def test_renderer_consumes_raw_carstate_sp_status(monkeypatch):
+  renderer, sm = make_renderer(monkeypatch, target(), raw_target(light=2, distance=41.2))
+  renderer.update()
+  assert renderer.state.raw_valid
+  assert renderer.state.raw_light_state == 2
+  assert renderer.state.stop_line_distance == 41.2
+
+  sm.valid["carStateSP"] = False
+  renderer.update()
+  assert not renderer.state.raw_valid
 
 
 def test_renderer_recovers_latest_message_after_health_gap_without_update_pulse(monkeypatch):
@@ -120,6 +173,7 @@ def test_renderer_draws_latest_green_even_while_stop_is_still_held(monkeypatch):
   monkeypatch.setattr(rl, "draw_rectangle_rounded", lambda *_: None)
   monkeypatch.setattr(rl, "draw_rectangle_rounded_lines_ex", lambda *_: None)
   monkeypatch.setattr(rl, "draw_circle_v", lambda _center, radius, color: lamps.append((radius, color)))
+  monkeypatch.setattr(rl, "draw_text_ex", lambda *_: None)
   renderer._render(rl.Rectangle(0, 0, 2160, 1080))
   colors = [(c.r, c.g, c.b) for radius, c in lamps if radius == TRAFFIC_LIGHT_RADIUS]
   off = traffic_control_module.LAMP_OFF
@@ -137,8 +191,12 @@ def test_ui_debug_records_plan_and_the_state_actually_consumed_by_renderer(monke
   sm["longitudinalPlanSP"] = SimpleNamespace(teslaTrafficControl=target(
     light=2, phase=TrafficControlPhase.hold, applied=True,
   ))
-  sm.logMonoTime = {"longitudinalPlanSP": 123_456_789}
-  sm.seen = {"longitudinalPlanSP": True}
+  sm.logMonoTime = {
+    "longitudinalPlanSP": 123_456_789,
+    "carStateSP": 0,
+    "trafficLightCollect": 0,
+  }
+  sm.seen = {service: True for service in sm}
   sm.updated["longitudinalPlanSP"] = False
   monkeypatch.setattr(traffic_control_module.gui_app, "frame", 77)
   renderer.update()
@@ -222,6 +280,16 @@ def test_card_is_raised_above_legacy_position_without_overlapping_egpu_panel():
   assert card.y + card.height <= bottom_status_top - 40
 
 
+def test_info_panel_sits_to_the_right_of_the_signal_card():
+  card = traffic_card_rect(rl.Rectangle(0, 0, 2160, 1080))
+  info = traffic_control_module.traffic_info_rect(card)
+  assert info.x == card.x + TRAFFIC_CARD_WIDTH + TRAFFIC_INFO_GAP
+  assert info.y == card.y + 42
+  assert info.width == TRAFFIC_INFO_WIDTH
+  assert info.height == TRAFFIC_INFO_HEIGHT
+  assert info.x + info.width < 2160
+
+
 def test_traffic_signal_icon_is_double_the_compact_size():
   assert TRAFFIC_CARD_WIDTH == 128
   assert TRAFFIC_CARD_HEIGHT == 256
@@ -244,26 +312,54 @@ def test_blue_outline_means_current_applied_control(values, blue):
   assert traffic_control_highlighted(display_state(**values)) is blue
 
 
-def test_renderer_draws_only_lamps_and_no_text_or_large_card(monkeypatch):
-  renderer, fake_sm = make_renderer(monkeypatch, target(applied=True, action=1))
+def test_renderer_draws_lamps_and_raw_status_text(monkeypatch):
+  renderer, fake_sm = make_renderer(monkeypatch, target(applied=True, action=1),
+                                    raw_target(light=3, distance=23.5))
   renderer.update()
-  boxes, outlines, lamps = [], [], []
+  boxes, outlines, lamps, texts = [], [], [], []
   monkeypatch.setattr(rl, "draw_rectangle_rounded", lambda rect, *args: boxes.append(rect))
   monkeypatch.setattr(rl, "draw_rectangle_rounded_lines_ex", lambda *args: outlines.append(args))
   monkeypatch.setattr(rl, "draw_circle_v", lambda *args: lamps.append(args))
-  monkeypatch.setattr(rl, "draw_text_ex", lambda *args: pytest.fail("icon must not draw text"))
+  monkeypatch.setattr(rl, "draw_text_ex", lambda *args: texts.append(args[1]))
   rect = rl.Rectangle(0, 0, 2160, 1080)
   renderer._render(rect)
-  assert all(box.width <= 128 and box.height <= 256 for box in boxes)
   assert len([lamp for lamp in lamps if lamp[1] == TRAFFIC_LIGHT_RADIUS]) == 3
-  assert outlines[-1][-1].b == traffic_control_module.CONTROL_OUTLINE.b
+  housing_outline = next(outline for outline in outlines
+                         if outline[0].width == TRAFFIC_LIGHT_HOUSING_WIDTH)
+  assert housing_outline[-1].b == traffic_control_module.CONTROL_OUTLINE.b
+  assert "RAW YELLOW" in texts
+  assert "23.5 m" in texts
 
   fake_sm["longitudinalPlanSP"] = SimpleNamespace(teslaTrafficControl=target(applied=False, action=1))
   renderer.update()
+  outlines.clear()
   renderer._render(rect)
-  assert outlines[-1][-1].a == traffic_control_module.BORDER.a
+  housing_outline = next(outline for outline in outlines
+                         if outline[0].width == TRAFFIC_LIGHT_HOUSING_WIDTH)
+  assert housing_outline[-1].a == traffic_control_module.BORDER.a
   fake_sm.valid["longitudinalPlanSP"] = False
   renderer.update()
   previous_count = len(outlines)
   renderer._render(rect)
   assert len(outlines) == previous_count
+
+
+def test_capture_count_increase_shows_toast(monkeypatch):
+  renderer, sm = make_renderer(monkeypatch, target())
+  monkeypatch.setattr(traffic_control_module.time, "monotonic", lambda: 100.0)
+  renderer._note_capture()
+  assert renderer._capture_count == 0
+
+  sm["trafficLightCollect"] = SimpleNamespace(savedCount=1)
+  renderer._note_capture()
+  assert renderer._capture_count == 1
+  assert renderer._capture_text == "Traffic light captured 1"
+  assert renderer._capture_until == 100.0 + CAPTURE_SECONDS
+
+  texts = []
+  monkeypatch.setattr(traffic_control_module, "measure_text_cached",
+                      lambda *_args: rl.Vector2(280, 56))
+  monkeypatch.setattr(rl, "draw_rectangle_rounded", lambda *_: None)
+  monkeypatch.setattr(rl, "draw_text_ex", lambda *args: texts.append(args[1]))
+  renderer._draw_capture(rl.Rectangle(0, 0, 2160, 1080))
+  assert texts == ["Traffic light captured 1"]

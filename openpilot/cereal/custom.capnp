@@ -455,6 +455,11 @@ struct BackupManagerSP @0xf98d843bfd7004a3 {
 struct CarStateSP @0xb86e6369214c01c8 {
   speedLimit @0 :Float32;
   teslaTrafficControl @1 :TeslaTrafficControl;
+  kickAssActive @2 :Bool;
+  catchUpActive @3 :Bool;
+  fsdBridgeLatActive @4 :Bool;
+  fsdBridgeLongActive @5 :Bool;
+  serviceModeActive @6 :Bool;
 }
 
 struct TeslaTrafficControl {
@@ -596,6 +601,10 @@ struct TrafficRadarState @0xc2243c65e0340384 {
 }
 
 struct CustomReserved12 @0x9ccdc8676701b412 {
+}
+
+struct TrafficLightCollect @0xb7e2c4a91d08f635 {
+  savedCount @0 :UInt32;
 }
 
 struct CustomReserved13 @0xcd96dafb67a082d0 {
